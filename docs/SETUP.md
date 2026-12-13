@@ -21,6 +21,8 @@ Open **SQL Editor -> New query**. For each file below, paste the whole file and 
 | 6 | `supabase/migrations/006_rls.sql` | Row Level Security policies for every table |
 | 7 | `supabase/migrations/007_rpc.sql` | server functions: context, create student, invites, self-study mode, export, delete |
 | 8 | `supabase/migrations/008_seed_storage.sql` | the 9 subjects, the 28 Nov - 31 Dec roadmap, private `study-files` bucket |
+| 9 | `supabase/migrations/009_exam_date.sql` | exam date for the countdown (small file) |
+| 10 | `supabase/migrations/010_reports_reminders.sql` | report generation + reminders (medium file) |
 
 Each run should end with "Success. No rows returned". A `NOTICE` is fine; an `ERROR` is not. If one fails, stop and send me the message.
 

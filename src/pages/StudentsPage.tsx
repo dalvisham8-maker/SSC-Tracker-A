@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { friendlyError } from '../lib/errors'
 import { useSubmit } from '../hooks/useSubmit'
+import { useStudent } from '../context/StudentContext'
 import { Button, Card, Field, Notice } from '../components/ui/ui'
 import type { StudentRow } from '../types/app'
+import StudentDataTools from '../features/students/StudentDataTools'
 
 // Teacher: list own students, create one, show / regenerate the invite code.
 export default function StudentsPage() {
+  const { reload: reloadStudents } = useStudent()
   const [students, setStudents] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -30,6 +33,7 @@ export default function StudentsPage() {
     setFreshCode({ id: data.student_id, code: data.invite_code })
     setName(''); setApproval(false)
     await load()
+    await reloadStudents()
   })
 
   const regen = useSubmit(async (id: string) => {
@@ -86,6 +90,7 @@ export default function StudentsPage() {
                 </div>
               </div>
               {!s.user_id && <Button variant="ghost" loading={regen.loading} onClick={() => void regen.run(null, s.id)}>New invite code</Button>}
+              <StudentDataTools studentId={s.id} fullName={s.full_name} onDeleted={async () => { await load(); await reloadStudents() }} />
             </li>
           ))}
         </ul>

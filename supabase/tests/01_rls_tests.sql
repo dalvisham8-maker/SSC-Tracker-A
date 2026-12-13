@@ -470,6 +470,65 @@ select t.truthy($q$select exists (select 1 from public.audit_log where table_nam
                                   and 'marks_obtained' = any(changed_fields))$q$, '12.10 history shows student-edited marks');
 select t.truthy($q$select count(*) = 0 from public.audit_log where table_name = 'teacher_private_notes' and (old_data is not null or new_data is not null)$q$, '12.11 private note content never logged');
 
+-- ---------------------------------------------------------------- 12b. EXAM DATE (migration 009)
+select t.as_user(t.u('ua'));
+select t.val($q$select (public.set_exam_date(t.u('sa'), date '2026-12-31')->>'exam_date')$q$, '2026-12-31', '12b.1 student sets her own exam date');
+select t.val($q$select exam_date::text from public.students where id = t.u('sa')$q$, '2026-12-31', '12b.2 exam date saved');
+select t.throws($q$select public.set_exam_date(t.u('sb'), date '2026-12-31')$q$, '12b.3 student cannot set another student exam date');
+select t.throws($q$select public.set_exam_date(t.u('sa'), date '2026-01-02')$q$, '12b.4 past exam date refused');
+select t.throws($q$update public.students set exam_date = date '2027-01-01' where id = t.u('sa')$q$, '12b.5 direct table update of exam date is blocked');
+select t.as_user(t.u('t1'));
+select t.val($q$select (public.set_exam_date(t.u('sa'), date '2027-01-15')->>'exam_date')$q$, '2027-01-15', '12b.6 owning teacher changes exam date');
+select t.as_user(t.u('t2'));
+select t.throws($q$select public.set_exam_date(t.u('sa'), date '2027-01-20')$q$, '12b.7 other teacher cannot set exam date');
+select t.as_user(t.u('ux'));
+select t.throws($q$select public.set_exam_date(t.u('sa'), date '2027-01-20')$q$, '12b.8 unlinked user cannot set exam date');
+select t.as_anon();
+select t.throws($q$select public.set_exam_date(t.u('sa'), date '2027-01-20')$q$, '12b.9 anonymous cannot set exam date');
+select t.as_user(t.u('ua'));
+select t.val($q$select (public.set_exam_date(t.u('sa'), null)->>'exam_date') is null$q$, 'true', '12b.10 student can clear her exam date');
+
+-- ---------------------------------------------------------------- 12c. REPORTS + REMINDERS (migration 010)
+select t.as_user(t.u('ua'));
+select t.truthy($q$select public.generate_report(t.u('sa'), 'weekly', date '2026-12-01', date '2026-12-31') is not null$q$, '12c.1 student generates her own report');
+select t.as_user(t.u('ub'));
+select t.throws($q$select public.generate_report(t.u('sa'), 'weekly', date '2026-12-01', date '2026-12-31')$q$, '12c.2 other student cannot generate a report for her');
+select t.as_user(t.u('t2'));
+select t.throws($q$select public.generate_report(t.u('sa'), 'weekly', date '2026-12-01', date '2026-12-31')$q$, '12c.3 other teacher cannot generate');
+select t.as_anon();
+select t.throws($q$select public.generate_report(t.u('sa'), 'weekly', date '2026-12-01', date '2026-12-31')$q$, '12c.4 anonymous cannot generate');
+select t.as_user(t.u('ua'));
+select t.throws($q$select public.generate_report(t.u('sa'), 'yearly', date '2026-12-01', date '2026-12-31')$q$, '12c.5 unknown report type refused');
+select t.throws($q$select public.generate_report(t.u('sa'), 'weekly', date '2026-01-01', date '2026-12-31')$q$, '12c.6 period over 92 days refused');
+select t.truthy($q$select (data->'tasks'->>'assigned')::int >= 1 from public.weekly_reports where student_id = t.u('sa') and report_type = 'weekly'$q$, '12c.7 report counts real tasks');
+select t.truthy($q$select jsonb_array_length(data->'tests'->'list') >= 1 from public.weekly_reports where student_id = t.u('sa') and report_type = 'weekly'$q$, '12c.8 report lists real tests');
+select t.truthy($q$select public.generate_report(t.u('sa'), 'weekly', date '2026-12-01', date '2026-12-31') = (select id from public.weekly_reports where student_id = t.u('sa') and report_type = 'weekly')$q$, '12c.9 regenerating refreshes the same report');
+select t.val($q$select count(*)::text from public.weekly_reports where student_id = t.u('sa')$q$, '1', '12c.10 still exactly one report');
+select t.throws($q$select public.generate_report(t.u('sa'), 'chapter_improvement', date '2026-12-01', date '2026-12-31')$q$, '12c.11 chapter report needs a chapter');
+select t.truthy($q$select public.generate_report(t.u('sa'), 'chapter_improvement', date '2026-12-01', date '2026-12-31', null, t.u('g1')) is not null$q$, '12c.12a chapter report generated');
+select t.truthy($q$select jsonb_array_length(data->'tests') >= 1 from public.weekly_reports where report_type = 'chapter_improvement' and student_id = t.u('sa')$q$, '12c.12 chapter report lists that chapter tests');
+select t.truthy($q$select public.generate_report(t.u('sa'), 'self_study', date '2026-12-01', date '2026-12-31') is not null$q$, '12c.13a self-study report generated');
+select t.truthy($q$select (data ? 'self_study') from public.weekly_reports where report_type = 'self_study' and student_id = t.u('sa')$q$, '12c.13 self-study report has its section');
+select t.throws($q$insert into public.weekly_reports (student_id, report_type, period_start, period_end) values (t.u('sa'), 'weekly', '2026-11-01', '2026-11-07')$q$, '12c.14 reports cannot be inserted directly');
+select t.affects($q$update public.weekly_reports set teacher_recommendations = 'I wrote this' where student_id = t.u('sa')$q$, 0, '12c.15 student cannot write teacher recommendations');
+select t.as_user(t.u('ub'));
+select t.val($q$select count(*)::text from public.weekly_reports where student_id = t.u('sa')$q$, '0', '12c.16 other student cannot read her reports');
+select t.as_user(t.u('t1'));
+select t.affects($q$update public.weekly_reports set teacher_recommendations = 'Revise Chapter 1 daily' where student_id = t.u('sa') and report_type = 'weekly'$q$, 1, '12c.17 teacher writes recommendations');
+select t.affects($q$update public.chapters set target_date = date '2026-01-05' where id = t.u('g2')$q$, 1, '12c.18 teacher sets a past deadline');
+select t.as_user(t.u('ux'));
+select t.throws($q$select public.generate_reminders(t.u('sa'))$q$, '12c.19 unlinked user cannot generate reminders');
+select t.as_user(t.u('ub'));
+select t.throws($q$select public.generate_reminders(t.u('sa'))$q$, '12c.20 other student cannot generate reminders');
+select t.as_user(t.u('ua'));
+select t.truthy($q$select public.generate_reminders(t.u('sa')) >= 1$q$, '12c.21 student gets due reminders');
+select t.val($q$select public.generate_reminders(t.u('sa'))::text$q$, '0', '12c.22 reminders are created only once');
+select t.truthy($q$select count(*) >= 1 from public.notifications where type = 'missed_deadline' and user_id = t.u('ua')$q$, '12c.23 overdue chapter reminder is in her inbox');
+select t.as_user(t.u('t1'));
+select t.truthy($q$select count(*) >= 1 from public.notifications where type = 'missed_deadline' and user_id = t.u('t1') and student_id = t.u('sa')$q$, '12c.24 teacher is told about the missed deadline');
+select t.as_user(t.u('ub'));
+select t.val($q$select count(*)::text from public.notifications where student_id = t.u('sa')$q$, '0', '12c.25 other student cannot read her notifications');
+
 -- ---------------------------------------------------------------- 13. EXPORT + DELETE
 select t.as_user(t.u('t2'));
 select t.throws($q$select public.export_student_data(t.u('sa'))$q$, '13.1 other teacher cannot export');

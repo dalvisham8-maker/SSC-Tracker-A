@@ -1,26 +1,169 @@
-import { Navigate, Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useStudent } from '../context/StudentContext'
+import { useChapterData } from '../hooks/useChapterData'
+import { useTestData } from '../hooks/useTestData'
+import { useMistakeData } from '../hooks/useMistakeData'
+import { BAND_TEXT, BAND_TONE } from '../lib/bands'
+import { chapterStats } from '../lib/stats'
+import { STAGES, STAGE_LABEL } from '../lib/stages'
+import { formatDate, todayISO } from '../lib/date'
+import { Badge, ProgressBar, StatTile } from '../components/ui/bits'
 import { Card, Notice } from '../components/ui/ui'
+import ExamCountdown from '../features/dashboard/ExamCountdown'
+import SelfStudyCard from '../features/dashboard/SelfStudyCard'
+import WhileAway from '../features/dashboard/WhileAway'
+import type { RoadmapPhase } from '../types/app'
 
-// Placeholder home screens. Dashboards are built in Phase 3.
+// Dashboard. Chapter and exam figures only for now; test marks and mistakes arrive in the next update.
 export default function HomePage() {
   const { ctx } = useAuth()
+  const { student, studentId, isTeacher, loading, error, reload } = useStudent()
+  const data = useChapterData(studentId)
+  const td = useTestData(studentId)
+  const md = useMistakeData(studentId)
+  const [phases, setPhases] = useState<RoadmapPhase[]>([])
+
+  useEffect(() => {
+    supabase.from('roadmap_phases').select('id, name, start_date, end_date, focus').order('start_date')
+      .then(({ data: rows }) => setPhases((rows ?? []) as RoadmapPhase[]))
+  }, [])
+
   if (!ctx) return null
   if (ctx.role === 'student' && !ctx.student_id) return <Navigate to="/join" replace />
-  if (ctx.role === 'teacher') {
+  if (loading || data.loading || td.loading || md.loading) return <p className="p-4">Loading…</p>
+  if (error) return <Notice kind="error">{error}</Notice>
+
+  if (!student) {
     return (
       <Card className="space-y-2">
-        <h2 className="text-lg font-semibold">Teacher home</h2>
-        <p className="text-sm">Dashboard arrives in Phase 3.</p>
-        <Link className="underline text-sm" to="/students">Manage students</Link>
+        <h2 className="text-lg font-semibold">Welcome</h2>
+        <p className="text-sm">Add your first student to begin.</p>
+        <Link className="underline text-sm" to="/students">Go to Students</Link>
       </Card>
     )
   }
+  if (data.error || td.error || md.error) return <Notice kind="error">{data.error || td.error || md.error}</Notice>
+
+  const marked = td.tests.filter(t => t.percentage !== null)
+  const verified = marked.filter(t => t.verification_status !== 'unverified')
+  const unverifiedCount = marked.length - verified.length
+  const avg = verified.length ? Math.round(verified.reduce((n, t) => n + (t.percentage ?? 0), 0) / verified.length) : null
+  const latest = marked[0]
+  const recs = Object.values(md.recurrence)
+  const repeats = recs.filter(r => r.occurrences >= 2 && !r.all_resolved).length
+  const high = recs.filter(r => r.severity === 'high_priority' && !r.all_resolved).length
+
+  const stats = chapterStats(data.subjects, data.chapters, data.progress)
+  const today = todayISO()
+  // Plain rule: overdue first, then higher priority, then textbook order. Never mastered chapters.
+  const candidates = data.chapters.filter(c => (data.progress[c.id]?.stage ?? 'not_started') !== 'mastered')
+  const rank = (c: typeof candidates[number]) => (c.target_date && c.target_date < today ? 0 : 1)
+  const best = [...candidates].sort((a, b) => rank(a) - rank(b) || b.priority - a.priority || a.sort_order - b.sort_order)[0]
+  const suggestion = best ? {
+    chapter: best,
+    reason: rank(best) === 0 ? 'It is past its deadline.' : best.priority === 3 ? 'It is marked high priority.' : 'It is next in textbook order.',
+  } : null
+  const phase = phases.find(p => p.start_date <= today && today <= p.end_date)
+  const title = isTeacher ? student.full_name : `Welcome, ${student.full_name.split(' ')[0]}`
+
   return (
-    <Card className="space-y-2">
-      <h2 className="text-lg font-semibold">Welcome, {ctx.full_name || 'student'}</h2>
-      <Notice kind="success">Your account is linked to your teacher.</Notice>
-      <p className="text-sm">Your dashboard arrives in Phase 3.</p>
-    </Card>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold">{title}</h1>
+        {student.self_study_mode && <div className="mt-1"><Badge tone="info">Self-Study Mode is on</Badge></div>}
+      </div>
+
+      <ExamCountdown key={student.id + (student.exam_date ?? '')} student={student} isTeacher={isTeacher} reload={reload} />
+
+      {isTeacher && <WhileAway key={student.id} studentId={student.id} />}
+      <SelfStudyCard student={student} isTeacher={isTeacher} reload={reload} />
+      {suggestion && (
+        <Card className="space-y-1">
+          <div className="text-xs text-navy-500">Suggested next chapter (rule-based)</div>
+          <div className="font-semibold">{suggestion.chapter.chapter_no}. {suggestion.chapter.name}</div>
+          <p className="text-sm">{suggestion.reason}</p>
+          <Link className="text-sm underline" to="/chapters">Open Chapters</Link>
+        </Card>
+      )}
+
+      {phase && (
+        <Card className="space-y-1">
+          <div className="text-xs text-navy-500">Study roadmap · today</div>
+          <div className="font-semibold">{phase.name}</div>
+          <div className="text-xs text-navy-500">{formatDate(phase.start_date)} to {formatDate(phase.end_date)}</div>
+          {phase.focus && <p className="text-sm">{phase.focus}</p>}
+        </Card>
+      )}
+
+
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Tests and mistakes</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <StatTile label="Verified average" value={avg === null ? '—' : `${avg}%`} tone={avg === null ? undefined : avg >= 60 ? 'good' : avg >= 40 ? 'warn' : 'crit'} hint={`${td.tests.length} test${td.tests.length === 1 ? '' : 's'} recorded`} />
+          <StatTile label="Repeated mistakes" value={repeats} tone={high ? 'crit' : repeats ? 'warn' : 'good'} hint={high ? `${high} high priority` : 'not yet resolved'} />
+        </div>
+        {latest?.band && <div className="flex items-center gap-2 text-sm">Latest test: <Badge tone={BAND_TONE[latest.band]}>{BAND_TEXT[latest.band]}</Badge></div>}
+        {unverifiedCount > 0 && <p className="text-xs text-navy-500">{unverifiedCount} student-entered result{unverifiedCount > 1 ? 's are' : ' is'} unverified and not in the average.</p>}
+        <div className="flex gap-4 text-sm"><Link className="underline" to="/tests">Tests</Link><Link className="underline" to="/mistakes">Mistakes</Link></div>
+      </Card>
+
+      {stats.total === 0 ? (
+        <Card className="space-y-1">
+          <p className="text-sm">{isTeacher ? 'No chapters yet. Add the textbook chapters to start tracking.' : 'Your teacher has not added chapters yet.'}</p>
+          <Link className="underline text-sm" to="/chapters">Open Chapters</Link>
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <StatTile label="Total chapters" value={stats.total} />
+            <StatTile label="Mastered" value={stats.mastered} tone="good" />
+            <StatTile label="Pending" value={stats.pending} hint={`${stats.notStarted} not started`} />
+            <StatTile label="Overdue" value={stats.overdue} tone={stats.overdue > 0 ? 'crit' : 'good'} hint="past deadline" />
+          </div>
+
+          <Card className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-semibold">Syllabus progress</h2>
+              <span className="text-xl font-semibold">{stats.completionPercent}%</span>
+            </div>
+            <ProgressBar percent={stats.completionPercent} tone={stats.completionPercent >= 60 ? 'good' : stats.completionPercent >= 30 ? 'warn' : 'crit'} label="Syllabus progress" />
+            <p className="text-xs text-navy-500">Average stage reached across all chapters. A chapter counts as completed only when mastered.</p>
+          </Card>
+
+          {isTeacher && stats.awaitingApproval > 0 && (
+            <Link to="/chapters?filter=approval" className="block rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-warn">
+              {stats.awaitingApproval} chapter{stats.awaitingApproval > 1 ? 's' : ''} waiting for your approval →
+            </Link>
+          )}
+          {!isTeacher && stats.overdue > 0 && (
+            <Link to="/chapters?filter=overdue" className="block rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-crit">
+              {stats.overdue} chapter{stats.overdue > 1 ? 's are' : ' is'} past the deadline →
+            </Link>
+          )}
+
+          <Card className="space-y-3">
+            <h2 className="font-semibold">By subject</h2>
+            {stats.bySubject.filter(s => s.total > 0).map(s => (
+              <div key={s.subject.id} className="space-y-1">
+                <div className="flex justify-between text-sm"><span>{s.subject.name}</span><span className="text-navy-500">{s.mastered}/{s.total} mastered · {s.percent}%</span></div>
+                <ProgressBar percent={s.percent} label={s.subject.name} />
+              </div>
+            ))}
+          </Card>
+
+          <Card className="space-y-1">
+            <h2 className="font-semibold">Chapters by stage</h2>
+            <ul className="text-sm">
+              {STAGES.map(s => (
+                <li key={s} className="flex justify-between py-0.5"><span>{STAGE_LABEL[s]}</span><span className="font-medium">{stats.byStage[s]}</span></li>
+              ))}
+            </ul>
+          </Card>
+        </>
+      )}
+    </div>
   )
 }

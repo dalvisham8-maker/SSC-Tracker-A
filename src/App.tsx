@@ -8,6 +8,19 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import JoinPage from './pages/JoinPage'
 import HomePage from './pages/HomePage'
 import StudentsPage from './pages/StudentsPage'
+import ChaptersPage from './pages/ChaptersPage'
+import TestsPage from './pages/TestsPage'
+import PlannerPage from './pages/PlannerPage'
+import FeedbackPage from './pages/FeedbackPage'
+import DoubtsPage from './pages/DoubtsPage'
+import JournalPage from './pages/JournalPage'
+import MorePage from './pages/MorePage'
+import NotificationsPage from './pages/NotificationsPage'
+import HistoryPage from './pages/HistoryPage'
+import AnalyticsPage from './pages/AnalyticsPage'
+import ReportsPage from './pages/ReportsPage'
+import ReportViewPage from './pages/ReportViewPage'
+import MistakesPage from './pages/MistakesPage'
 
 export default function App() {
   if (!supabaseConfigured) {
@@ -30,6 +43,19 @@ export default function App() {
             <Route path="/join" element={<JoinPage />} />
             <Route element={<AppShell />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/chapters" element={<ChaptersPage />} />
+              <Route path="/tests" element={<TestsPage />} />
+              <Route path="/mistakes" element={<MistakesPage />} />
+              <Route path="/planner" element={<PlannerPage />} />
+              <Route path="/feedback" element={<FeedbackPage />} />
+              <Route path="/doubts" element={<DoubtsPage />} />
+              <Route path="/journal" element={<JournalPage />} />
+              <Route path="/more" element={<MorePage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/history" element={<HistoryPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/reports/:id" element={<ReportViewPage />} />
               <Route element={<RequireRole role="teacher" />}>
                 <Route path="/students" element={<StudentsPage />} />
               </Route>

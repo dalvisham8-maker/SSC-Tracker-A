@@ -3,3 +3,14 @@
 @tailwind utilities;
 
 body { @apply bg-sky-50 text-navy-900 antialiased; }
+
+/* Printing a report: only the report itself, on white paper. */
+.print-only { display: none; }
+@media print {
+  header, nav[aria-label="Main"], .no-print { display: none !important; }
+  body { background: #fff !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  .report section, .report li { break-inside: avoid; box-shadow: none !important; }
+  .print-only { display: block; }
+  .report textarea { display: none; }
+}

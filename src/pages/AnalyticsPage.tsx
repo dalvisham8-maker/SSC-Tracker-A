@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { supabase } from '../lib/supabase'
+import { useStudent } from '../context/StudentContext'
+import { useChapterData } from '../hooks/useChapterData'
+import { useTestData } from '../hooks/useTestData'
+import { chapterStats } from '../lib/stats'
+import { stagePercent } from '../lib/stages'
+import { addDays, todayISO } from '../lib/date'
+import { COLORS, SERIES, bandColor } from '../lib/chartColors'
+import { Card, Notice } from '../components/ui/ui'
+import { Select } from '../components/ui/inputs'
+
+const h = 240
+
+export default function AnalyticsPage() {
+  const { student, studentId, isTeacher, loading: sLoading } = useStudent()
+  const cd = useChapterData(studentId)
+  const td = useTestData(studentId)
+  const [subjectId, setSubjectId] = useState('')
+  const [minutes, setMinutes] = useState<{ day: string; minutes: number }[]>([])
+
+  useEffect(() => {
+    if (!studentId) return
+    const from = addDays(todayISO(), -13)
+    supabase.from('study_sessions').select('session_date, duration_minutes').eq('student_id', studentId).gte('session_date', from)
+      .then(({ data }) => {
+        const byDay: Record<string, number> = {}
+        for (let i = 0; i < 14; i++) byDay[addDays(from, i)] = 0
+        for (const r of data ?? []) byDay[r.session_date as string] = (byDay[r.session_date as string] ?? 0) + (r.duration_minutes as number)
+        setMinutes(Object.entries(byDay).map(([day, m]) => ({ day: day.slice(5), minutes: m })))
+      })
+  }, [studentId])
+
+  if (sLoading || cd.loading || td.loading) return <p className="p-4">Loading…</p>
+  if (!student) return <Card><p>No student selected.</p>{isTeacher && <Link className="underline" to="/students">Go to Students</Link>}</Card>
+  if (cd.error || td.error) return <Notice kind="error">{cd.error || td.error}</Notice>
+
+  const stats = chapterStats(cd.subjects, cd.chapters, cd.progress)
+  const subjectBars = stats.bySubject.filter(s => s.total > 0).map(s => ({ name: s.subject.name, progress: s.percent }))
+
+  // Verified or corrected marks only: unverified marks never move the trend lines.
+  const counted = td.tests.filter(t => t.percentage !== null && t.verification_status !== 'unverified' && (!subjectId || t.subject_id === subjectId))
+    .sort((a, b) => a.test_date.localeCompare(b.test_date))
+  const unverifiedLeft = td.tests.filter(t => t.verification_status === 'unverified').length
+  const trend = counted.map(t => ({ date: t.test_date.slice(5), percentage: Number(t.percentage), label: t.title || `Test ${t.test_number}` }))
+
+  const chapterBars = cd.chapters.filter(c => !subjectId || c.subject_id === subjectId)
+    .map(c => ({ name: c.chapter_no, full: c.name, stage: stagePercent(cd.progress[c.id]?.stage ?? 'not_started') }))
+
+  return (
+    <div className="space-y-4">
+      <div><h1 className="text-xl font-semibold">Charts</h1><p className="text-sm text-navy-500">{student.full_name}</p></div>
+      <Select label="Subject" value={subjectId} onChange={setSubjectId}>
+        <option value="">All subjects</option>
+        {cd.subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </Select>
+
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Syllabus progress by subject (%)</h2>
+        {subjectBars.length === 0 ? <p className="text-sm">No chapters yet.</p> : (
+          <div style={{ height: Math.max(h, subjectBars.length * 38) }}>
+            <ResponsiveContainer>
+              <BarChart data={subjectBars} layout="vertical" margin={{ left: 10, right: 20 }}>
+                <CartesianGrid stroke={COLORS.grid} horizontal={false} />
+                <XAxis type="number" domain={[0, 100]} /><YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
+                <Tooltip /><Bar dataKey="progress" fill={COLORS.navy} name="Progress %" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Card>
+
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Test marks over time (%)</h2>
+        {trend.length === 0 ? <p className="text-sm">No verified marks yet.</p> : (
+          <div style={{ height: h }}>
+            <ResponsiveContainer>
+              <LineChart data={trend} margin={{ left: 0, right: 16 }}>
+                <CartesianGrid stroke={COLORS.grid} /><XAxis dataKey="date" /><YAxis domain={[0, 100]} />
+                <Tooltip formatter={(v) => `${v}%`} labelFormatter={(_l, p) => (p?.[0]?.payload?.label as string) ?? ''} />
+                <Line type="monotone" dataKey="percentage" stroke={COLORS.navy} strokeWidth={2} dot={{ r: 4 }} name="Marks %" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        <p className="text-xs text-navy-500">Only teacher-verified marks are plotted{unverifiedLeft > 0 ? ` (${unverifiedLeft} unverified result${unverifiedLeft > 1 ? 's are' : ' is'} left out)` : ''}. RED below 40, AMBER 40–59, GREEN 60–79, STRONG 80+.</p>
+        {counted.length > 0 && (
+          <ul className="grid grid-cols-2 gap-1 text-xs">
+            {counted.slice(-6).map((t, i) => <li key={i} style={{ color: bandColor(Number(t.percentage)) }}>{t.title || `Test ${t.test_number}`}: {Math.round(Number(t.percentage))}%</li>)}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Stage reached per chapter (%)</h2>
+        {chapterBars.length === 0 ? <p className="text-sm">No chapters in this view.</p> : (
+          <div style={{ height: h }}>
+            <ResponsiveContainer>
+              <BarChart data={chapterBars} margin={{ left: 0, right: 10 }}>
+                <CartesianGrid stroke={COLORS.grid} vertical={false} /><XAxis dataKey="name" /><YAxis domain={[0, 100]} />
+                <Tooltip labelFormatter={(_l, p) => (p?.[0]?.payload?.full as string) ?? ''} />
+                <Bar dataKey="stage" name="Stage %">{chapterBars.map((c, i) => <Cell key={i} fill={c.stage === 100 ? COLORS.good : COLORS.light} />)}</Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+        <p className="text-xs text-navy-500">Green bars are mastered chapters. The x-axis is the chapter number.</p>
+      </Card>
+
+      <Card className="space-y-2">
+        <h2 className="font-semibold">Minutes studied, last 14 days</h2>
+        <div style={{ height: h }}>
+          <ResponsiveContainer>
+            <BarChart data={minutes} margin={{ left: 0, right: 10 }}>
+              <CartesianGrid stroke={COLORS.grid} vertical={false} /><XAxis dataKey="day" tick={{ fontSize: 10 }} /><YAxis />
+              <Tooltip /><Legend /><Bar dataKey="minutes" fill={SERIES[1]} name="Minutes logged" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <p className="text-xs text-navy-500">Counts study time that was logged in the planner.</p>
+      </Card>
+    </div>
+  )
+}
