@@ -135,3 +135,10 @@ export interface Recurrence {
   last_seen: string
   all_resolved: boolean
 }
+
+export interface Topic {
+  id: string
+  chapter_id: string
+  name: string
+  sort_order: number
+}

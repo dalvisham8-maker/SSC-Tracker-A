@@ -1,7 +1,8 @@
 import type { TestRow, VerificationStatus, MistakeSeverity } from '../types/app'
 
-export const BAND_TONE = { critical: 'crit', weak: 'warn', satisfactory: 'good', strong: 'good' } as const
-export const BAND_TEXT = { critical: 'RED · Critical', weak: 'AMBER · Weak', satisfactory: 'GREEN · Satisfactory', strong: 'STRONG' } as const
+// A level is plain information. The colour of a result comes from Passed / Failed (lib/status.ts).
+export const BAND_TONE = { critical: 'grey', weak: 'grey', satisfactory: 'grey', strong: 'grey' } as const
+export const BAND_TEXT = { critical: 'Level: RED · Critical', weak: 'Level: AMBER · Weak', satisfactory: 'Level: GREEN · Satisfactory', strong: 'Level: STRONG' } as const
 
 export function verificationText(status: VerificationStatus | null, enteredByTeacher: boolean): string {
   if (status === 'unverified') return 'Student-entered / Unverified'
@@ -15,7 +16,7 @@ export const SEVERITY_TEXT: Record<MistakeSeverity, string> = {
   red_repeated: 'RED · repeated 3 times',
   high_priority: 'HIGH PRIORITY · 4+ times',
 }
-export const SEVERITY_TONE = { logged: 'muted', amber_warning: 'warn', red_repeated: 'crit', high_priority: 'crit' } as const
+export const SEVERITY_TONE = { logged: 'grey', amber_warning: 'orange', red_repeated: 'red', high_priority: 'red' } as const
 
 // The test before this one for the same subject + chapter that has a result.
 export function previousTest(test: TestRow, all: TestRow[]): TestRow | null {

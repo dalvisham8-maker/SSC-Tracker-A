@@ -1,19 +1,21 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useSubmit } from '../../hooks/useSubmit'
-import { formatDate } from '../../lib/date'
+import { formatDate, todayISO } from '../../lib/date'
+import { TONE_TEXT, testStatus } from '../../lib/status'
 import { BAND_TEXT, BAND_TONE, previousTest, verificationText } from '../../lib/bands'
 import { Badge } from '../../components/ui/bits'
 import { Button, Notice } from '../../components/ui/ui'
 import type { TestRow } from '../../types/app'
 
-export default function TestCard({ test, all, subjectName, chapterLabel, isTeacher, myUserCreated, onChanged }: {
+export default function TestCard({ test, all, subjectName, chapterLabel, isTeacher, myUserCreated, passMark, onChanged }: {
   test: TestRow
   all: TestRow[]
   subjectName: string
   chapterLabel: string | null
   isTeacher: boolean
   myUserCreated: boolean // student created this test herself
+  passMark: number
   onChanged: () => Promise<void>
 }) {
   const [editing, setEditing] = useState(false)
@@ -24,6 +26,7 @@ export default function TestCard({ test, all, subjectName, chapterLabel, isTeach
   const [localError, setLocalError] = useState<string | null>(null)
 
   const hasResult = test.result_id !== null
+  const st = testStatus(test, todayISO(), passMark)
   const unverified = test.verification_status === 'unverified'
   const enteredByTeacher = test.verification_status === 'verified' && test.source === 'teacher'
   const prev = previousTest(test, all)
@@ -76,18 +79,18 @@ export default function TestCard({ test, all, subjectName, chapterLabel, isTeach
             {subjectName}{chapterLabel ? ` · ${chapterLabel}` : ' · whole subject'} · {formatDate(test.test_date)}
           </div>
         </div>
-        {test.percentage !== null && <div className="text-right text-2xl font-semibold">{Math.round(test.percentage)}%</div>}
+        {test.percentage !== null && <div className={`text-right text-2xl font-semibold ${TONE_TEXT[st.tone]}`}>{Math.round(test.percentage)}%</div>}
       </div>
 
       <div className="flex flex-wrap gap-1.5">
-        {test.is_diagnostic && <Badge tone="info">Diagnostic (first test)</Badge>}
-        {test.band && <Badge tone={BAND_TONE[test.band]}>{BAND_TEXT[test.band]}</Badge>}
-        {hasResult && <Badge tone={unverified ? 'warn' : 'good'}>{verificationText(test.verification_status, enteredByTeacher)}</Badge>}
-        {!hasResult && <Badge tone="muted">Marks not entered yet</Badge>}
-        {test.retest_date && <Badge tone="info">Retest: {formatDate(test.retest_date)}</Badge>}
+        <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge>
+        {test.is_diagnostic && <Badge tone="grey" icon="">Diagnostic (first test)</Badge>}
+        {test.band && <Badge tone={BAND_TONE[test.band]} icon="">{BAND_TEXT[test.band]}</Badge>}
+        {hasResult && <Badge tone={unverified ? 'purple' : 'grey'} icon="">{verificationText(test.verification_status, enteredByTeacher)}</Badge>}
+        {test.retest_date && <Badge tone="blue">Retest: {formatDate(test.retest_date)}</Badge>}
       </div>
 
-      {hasResult && <div className="text-sm">{test.marks_obtained} out of {test.total_marks}</div>}
+      {hasResult && <div className="text-sm">{test.marks_obtained} out of {test.total_marks} · pass mark {passMark}%{unverified ? ' · not yet checked by the teacher' : ''}</div>}
       {delta !== null && prev && (
         <div className={`text-sm ${delta > 0 ? 'text-good' : delta < 0 ? 'text-crit' : 'text-navy-500'}`}>
           {delta > 0 ? `Improved by ${delta} points` : delta < 0 ? `Down by ${Math.abs(delta)} points` : 'Same as the previous test'} (previous: {Math.round(prev.percentage ?? 0)}%)

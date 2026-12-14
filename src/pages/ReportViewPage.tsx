@@ -8,6 +8,7 @@ import { useSubmit } from '../hooks/useSubmit'
 import { formatDate } from '../lib/date'
 import { BAND_TEXT, BAND_TONE, SEVERITY_TEXT, verificationText } from '../lib/bands'
 import { COLORS } from '../lib/chartColors'
+import { PASS_MARK } from '../lib/status'
 import { Badge, StatTile } from '../components/ui/bits'
 import { Button, Card, Notice } from '../components/ui/ui'
 import { TextArea } from '../components/ui/inputs'
@@ -33,7 +34,7 @@ interface Report { id: string; student_id: string; report_type: string; period_s
 
 const typeLabel = (v: string) => MISTAKE_TYPES.find(([k]) => k === v)?.[1] ?? v
 
-function TestTable({ items, showWhere }: { items: TestItem[]; showWhere: boolean }) {
+function TestTable({ items, showWhere, passMark }: { items: TestItem[]; showWhere: boolean; passMark: number }) {
   return (
     <ul className="space-y-2">
       {items.map((t, i) => (
@@ -45,7 +46,8 @@ function TestTable({ items, showWhere }: { items: TestItem[]; showWhere: boolean
           {showWhere && t.chapter && <div className="text-xs text-navy-500">{t.chapter}</div>}
           <div className="mt-1 flex flex-wrap gap-1.5">
             <span className="text-xs text-navy-500">{formatDate(t.date)}</span>
-            <Badge tone={BAND_TONE[t.band]}>{BAND_TEXT[t.band]}</Badge>
+            {t.verification === 'unverified' ? <Badge tone="purple" icon="⏳">Awaiting teacher check</Badge> : t.percentage >= passMark ? <Badge tone="green" icon="✅">Passed</Badge> : <Badge tone="red" icon="❌">Failed</Badge>}
+            <Badge tone={BAND_TONE[t.band]} icon="">{BAND_TEXT[t.band]}</Badge>
             <Badge tone={t.verification === 'unverified' ? 'warn' : 'good'}>{verificationText(t.verification, false)}</Badge>
             {t.diagnostic && <Badge tone="info">Diagnostic</Badge>}
           </div>
@@ -83,6 +85,7 @@ export default function ReportViewPage() {
   if (error || !r) return <div className="space-y-3"><Notice kind="error">{error ?? 'Report not found.'}</Notice><Link className="underline" to="/reports">Back to reports</Link></div>
 
   const d = r.data
+  const passMark = Number(students.find(s => s.id === r.student_id)?.pass_percentage ?? PASS_MARK)
   const name = students.find(s => s.id === r.student_id)?.full_name ?? 'Student'
   const testsList: TestItem[] = Array.isArray(d.tests) ? d.tests : d.tests?.list ?? []
   const verified = testsList.filter(t => t.verification !== 'unverified')
@@ -149,7 +152,7 @@ export default function ReportViewPage() {
               </div>
               {improvement !== null && <p className="text-sm font-medium">{improvement > 0 ? `Verified marks improved by ${improvement} points` : improvement < 0 ? `Verified marks are down by ${Math.abs(improvement)} points` : 'Verified marks are unchanged'} from the first to the latest verified test.</p>}
               {improvement === null && <p className="text-sm text-navy-500">Improvement is shown once there are two verified tests.</p>}
-              <TestTable items={testsList} showWhere={false} />
+              <TestTable items={testsList} showWhere={false} passMark={passMark} />
             </>
           )}
           <p className="text-sm">Stage reached: <strong>{d.context?.stage?.replace(/_/g, ' ')}</strong> · {d.study_minutes ?? 0} minutes of logged study · {d.feedback_entries ?? 0} teacher feedback entr{d.feedback_entries === 1 ? 'y' : 'ies'}</p>
@@ -160,7 +163,7 @@ export default function ReportViewPage() {
         <Card className="space-y-2">
           <h2 className="font-semibold">Tests in this period</h2>
           <p className="text-sm">Verified average: <strong>{d.tests.verified_average === null ? 'none yet' : `${d.tests.verified_average}%`}</strong>{d.tests.unverified_count > 0 ? ` · ${d.tests.unverified_count} student-entered result${d.tests.unverified_count > 1 ? 's' : ''} not yet verified (not in the average)` : ''}</p>
-          {d.tests.list.length === 0 ? <p className="text-sm">No marked tests in this period.</p> : <TestTable items={d.tests.list} showWhere />}
+          {d.tests.list.length === 0 ? <p className="text-sm">No marked tests in this period.</p> : <TestTable items={d.tests.list} showWhere passMark={passMark} />}
         </Card>
       )}
 

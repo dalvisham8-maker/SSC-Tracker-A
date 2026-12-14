@@ -1,3 +1,4 @@
+import { MISTAKE_TYPES } from '../types/app'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useStudent } from '../context/StudentContext'
@@ -10,6 +11,16 @@ import MistakeForm from '../features/mistakes/MistakeForm'
 import MistakeCard from '../features/mistakes/MistakeCard'
 
 type Filter = 'all' | 'repeated' | 'open' | 'resolved'
+
+const SUGGEST: Record<string, string> = {
+  conceptual: 'Re-read the concept from the textbook and explain it aloud before practising.',
+  formula_forgotten: 'Write the formula on a revision card and recall it daily for a week.',
+  calculation: 'Re-check each step slowly; practise five short calculations a day.',
+  silly: 'Keep five minutes at the end of every test to re-read your answers.',
+  question_misunderstood: 'Underline what the question asks before you start writing.',
+  incomplete_answer: 'Use the marks as a guide: write one point per mark.',
+  poor_presentation: 'Practise neat, labelled answers and diagrams.',
+}
 
 export default function MistakesPage() {
   const { student, studentId, isTeacher, loading: sLoading } = useStudent()
@@ -33,6 +44,7 @@ export default function MistakesPage() {
   const recOf = (m: { subject_id: string; chapter_id: string; mistake_code: string }) =>
     md.recurrence[recurrenceKey(m.subject_id, m.chapter_id, m.mistake_code)]
 
+  const top = [...activeRepeats].sort((a, b) => b.occurrences - a.occurrences).slice(0, 3)
   const shown = md.mistakes.filter(m => {
     if (filter === 'repeated') return (recOf(m)?.occurrences ?? 1) >= 2
     if (filter === 'open') return m.resolution_status !== 'resolved'
@@ -46,7 +58,7 @@ export default function MistakesPage() {
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Mistake register</h1>
+          <h1 className="text-xl font-semibold">Mistake Tracker</h1>
           <p className="text-sm text-navy-500">{student.full_name}</p>
         </div>
         {!adding && <Button onClick={() => setAdding(true)} disabled={cd.chapters.length === 0}>+ Log mistake</Button>}
@@ -57,6 +69,21 @@ export default function MistakesPage() {
         <StatTile label="Repeated" value={activeRepeats.length} tone={activeRepeats.length ? 'warn' : 'good'} />
         <StatTile label="High priority" value={high} tone={high ? 'crit' : 'good'} />
       </div>
+
+      {top.length > 0 && (
+        <Card className="space-y-2">
+          <h2 className="font-semibold">Most repeated mistakes</h2>
+          <ul className="space-y-2 text-sm">
+            {top.map(r => (
+              <li key={r.subject_id + r.chapter_id + r.mistake_code} className="rounded-lg bg-red-50 p-2">
+                <div className="font-medium">{MISTAKE_TYPES.find(([k]) => k === r.mistake_code)?.[1] ?? r.mistake_code} · {r.occurrences} times</div>
+                <div className="text-xs text-navy-700">{subjectName(r.subject_id)} · {chapterLabel(r.chapter_id)}</div>
+                <div className="text-xs">Try: {SUGGEST[r.mistake_code] ?? 'Ask your teacher to explain the correct method, then redo two similar questions.'}</div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <p className="rounded-lg bg-sky-100 p-3 text-xs text-navy-700">
         First time: <strong>Logged</strong> · second time: <strong>AMBER</strong> · third: <strong>RED</strong> · fourth or more: <strong>HIGH PRIORITY</strong>.

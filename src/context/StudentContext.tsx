@@ -10,6 +10,7 @@ export interface StudentSummary {
   self_study_mode: boolean
   approval_required: boolean
   exam_date: string | null
+  pass_percentage: number
 }
 
 interface StudentState {
@@ -48,7 +49,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     if (role === 'student' && !myStudentId) { setStudents([]); setLoading(false); return }
     let q = supabase
       .from('students')
-      .select('id, full_name, user_id, self_study_mode, approval_required, exam_date')
+      .select('id, full_name, user_id, self_study_mode, approval_required, exam_date, pass_percentage')
       .is('archived_at', null)
       .order('full_name')
     if (role === 'student' && myStudentId) q = q.eq('id', myStudentId)

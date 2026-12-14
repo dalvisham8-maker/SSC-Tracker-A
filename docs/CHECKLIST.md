@@ -63,6 +63,14 @@ Legend: [x] done and verified, [~] partly done, [ ] not started.
 - [x] Teacher: export a student's data (JSON) and permanently delete a student's data (type the name to confirm)
 - [ ] **You: run `009_exam_date.sql` and `010_reports_reminders.sql` in Supabase, then deploy (see docs/SETUP.md)**
 
+## UI-1: colour-coded status system (built, no database change)
+- [x] One colour system (`src/lib/status.ts`): red not started / failed, orange under 50%, yellow 50-99%, green completed / passed, blue test scheduled, purple awaiting teacher, grey no data. Always with a word and symbol, never colour alone
+- [x] Progress bars change colour with the percentage; chapter, subject, dashboard and chart colours follow the same rules
+- [x] Test statuses: Scheduled, Awaiting marks, Submitted (awaiting teacher check), Passed, Failed. Pass mark 40% (constant for now)
+- [x] Chapters: "Needs revision" flag with the reason (latest checked test below pass mark, or an unresolved repeating mistake)
+- [x] My Subjects cards (progress, chapters, average, next test) and an Upcoming tests card on the dashboard
+- [ ] Next (UI-2, needs one new migration): chapter topics (total / done / remaining), per-student pass mark, Completed = all topics ticked, new 8-item menu, Profile and Settings
+
 ## Phase 6: PWA + offline
 - [ ] Manifest, icons, install prompt
 - [ ] Service worker cache
@@ -72,3 +80,14 @@ Legend: [x] done and verified, [~] partly done, [ ] not started.
 - [ ] Teacher and student end-to-end test on a real Supabase project
 - [ ] Vercel deployment, env vars
 - [ ] Android install test
+
+## UI-2: topics, new menu, settings (built, needs your test; run migration 011)
+- [x] Chapter topics (teacher adds; student or teacher ticks); Completed = every topic ticked; Mastered stays separate
+- [x] Chapter card: number, topics X of Y, % bar, per-chapter test section, Needs revision, Mastered badge
+- [x] Per-student pass mark (default 40%) used on every page
+- [x] Dashboard: subjects, chapters, completed, in progress, not started, tests conducted/pending, average, syllabus %, donut
+- [x] Menu: Dashboard, My Subjects, Chapter Tracker, Test & Results, Performance Analysis, Mistake Tracker, Notifications, Profile & Settings
+- [x] Profile & Settings (name, password, exam date, pass mark, approval toggle)
+- [x] Performance Analysis: weak subjects/chapters, improvement; Mistake Tracker: top repeated + suggestions
+- [x] Database tests: 290 passed
+- [ ] **You:** run 011 in Supabase, `npm run build`, test as teacher and student

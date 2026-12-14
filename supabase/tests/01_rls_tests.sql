@@ -529,6 +529,39 @@ select t.truthy($q$select count(*) >= 1 from public.notifications where type = '
 select t.as_user(t.u('ub'));
 select t.val($q$select count(*)::text from public.notifications where student_id = t.u('sa')$q$, '0', '12c.25 other student cannot read her notifications');
 
+-- ---------------------------------------------------------------- 12d. TOPICS + PASS MARK (migration 011)
+select t.as_user(t.u('t1'));
+select t.affects($q$insert into public.chapter_topics (chapter_id, name, sort_order) values (t.u('g1'), 'Latitudes', 10), (t.u('g1'), 'Longitudes', 20)$q$, 2, '12d.1 teacher adds topics to a chapter');
+select t.as_user(t.u('ua'));
+select t.throws($q$insert into public.chapter_topics (chapter_id, name) values (t.u('g1'), 'Sneaky topic')$q$, '12d.2 student cannot add topics');
+select t.affects($q$update public.chapter_topics set name = 'Changed' where chapter_id = t.u('g1')$q$, 0, '12d.3 student cannot rename topics');
+select t.affects($q$delete from public.chapter_topics where chapter_id = t.u('g1')$q$, 0, '12d.4 student cannot delete topics');
+select t.truthy($q$select count(*) = 2 from public.chapter_topics where chapter_id = t.u('g1')$q$, '12d.5 student can read topics');
+select t.affects($q$insert into public.topic_progress (student_id, topic_id) select t.u('sa'), id from public.chapter_topics where name = 'Latitudes'$q$, 1, '12d.6 student ticks a topic for herself');
+select t.throws($q$insert into public.topic_progress (student_id, topic_id) select t.u('sa'), id from public.chapter_topics where name = 'Latitudes'$q$, '12d.7 same topic cannot be ticked twice');
+select t.truthy($q$select completed_by = auth.uid() from public.topic_progress where student_id = t.u('sa')$q$, '12d.8 server records who ticked it');
+select t.throws($q$insert into public.topic_progress (student_id, topic_id) select t.u('sb'), id from public.chapter_topics where name = 'Longitudes'$q$, '12d.9 student cannot tick topics for another student');
+select t.affects($q$update public.students set pass_percentage = 10 where id = t.u('sa')$q$, 0, '12d.10 student cannot change the pass mark');
+select t.as_user(t.u('ub'));
+select t.val($q$select count(*)::text from public.topic_progress where student_id = t.u('sa')$q$, '0', '12d.11 other student cannot see her topic progress');
+select t.throws($q$insert into public.topic_progress (student_id, topic_id) select t.u('sa'), id from public.chapter_topics where name = 'Longitudes'$q$, '12d.12 other student cannot tick her topics');
+select t.as_user(t.u('t2'));
+select t.throws($q$insert into public.topic_progress (student_id, topic_id) select t.u('sa'), id from public.chapter_topics where name = 'Longitudes'$q$, '12d.13 other teacher cannot tick topics for my student');
+select t.affects($q$update public.students set pass_percentage = 90 where id = t.u('sa')$q$, 0, '12d.14 other teacher cannot change her pass mark');
+select t.as_user(t.u('t1'));
+select t.affects($q$update public.students set pass_percentage = 50 where id = t.u('sa')$q$, 1, '12d.15 owning teacher sets the pass mark');
+select t.throws($q$update public.students set pass_percentage = 0 where id = t.u('sa')$q$, '12d.16 pass mark below 1 refused');
+select t.throws($q$update public.students set pass_percentage = 101 where id = t.u('sa')$q$, '12d.17 pass mark above 100 refused');
+select t.affects($q$insert into public.topic_progress (student_id, topic_id) select t.u('sa'), id from public.chapter_topics where name = 'Longitudes'$q$, 1, '12d.18 teacher ticks a topic for her student');
+select t.truthy($q$select count(*) >= 2 from public.audit_log where table_name = 'topic_progress' and student_id = t.u('sa')$q$, '12d.19 topic ticks are in the edit history');
+select t.truthy($q$select (public.export_student_data(t.u('sa')) ? 'topic_progress')$q$, '12d.20 export includes topic progress');
+select t.as_user(t.u('ua'));
+select t.affects($q$delete from public.topic_progress where student_id = t.u('sa') and topic_id = (select id from public.chapter_topics where name = 'Latitudes')$q$, 1, '12d.21 student un-ticks a topic');
+select t.as_user(t.u('t1'));
+select t.affects($q$delete from public.chapter_topics where name = 'Longitudes'$q$, 1, '12d.22 teacher deletes a topic');
+select t.val($q$select count(*)::text from public.topic_progress where student_id = t.u('sa')$q$, '0', '12d.23 its progress rows go with it');
+select t.val($q$select pass_percentage::text from public.students where id = t.u('sa')$q$, '50.00', '12d.24 pass mark kept');
+
 -- ---------------------------------------------------------------- 13. EXPORT + DELETE
 select t.as_user(t.u('t2'));
 select t.throws($q$select public.export_student_data(t.u('sa'))$q$, '13.1 other teacher cannot export');

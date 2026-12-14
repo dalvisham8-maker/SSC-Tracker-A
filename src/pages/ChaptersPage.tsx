@@ -4,31 +4,39 @@ import { useStudent } from '../context/StudentContext'
 import { useChapterData } from '../hooks/useChapterData'
 import { chapterStats } from '../lib/stats'
 import { todayISO } from '../lib/date'
-import { ProgressBar } from '../components/ui/bits'
+import { StatusLegend, StatusProgress } from '../components/ui/bits'
+import { useTestData } from '../hooks/useTestData'
+import { useMistakeData } from '../hooks/useMistakeData'
+import { revisionReasons } from '../lib/revision'
+import { PASS_MARK } from '../lib/status'
 import { Button, Card, Notice } from '../components/ui/ui'
 import ChapterCard from '../features/chapters/ChapterCard'
 import ChapterForm from '../features/chapters/ChapterForm'
 import SubjectForm from '../features/chapters/SubjectForm'
 
-type Filter = 'all' | 'approval' | 'overdue' | 'notstarted' | 'mastered'
+type Filter = 'all' | 'approval' | 'overdue' | 'notstarted' | 'completed' | 'mastered' | 'revision'
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All chapters' },
   { value: 'approval', label: 'Waiting for approval' },
   { value: 'overdue', label: 'Overdue' },
   { value: 'notstarted', label: 'Not started' },
-  { value: 'mastered', label: 'Mastered' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'mastered', label: 'Mastered (teacher-verified)' },
+  { value: 'revision', label: 'Needs revision' },
 ]
 
 export default function ChaptersPage() {
   const { student, studentId, isTeacher, loading: studentLoading } = useStudent()
   const data = useChapterData(studentId)
+  const td = useTestData(studentId)
+  const md = useMistakeData(studentId)
   const [params, setParams] = useSearchParams()
   const [adding, setAdding] = useState<string | null>(null) // subject id whose "add chapter" form is open
 
   const raw = params.get('filter')
   const filter: Filter = FILTERS.some(f => f.value === raw) ? (raw as Filter) : 'all'
 
-  if (studentLoading || data.loading) return <p className="p-4">Loading…</p>
+  if (studentLoading || data.loading || td.loading || md.loading) return <p className="p-4">Loading…</p>
   if (!student) {
     return (
       <Card>
@@ -37,19 +45,24 @@ export default function ChaptersPage() {
       </Card>
     )
   }
-  if (data.error) return <Notice kind="error">{data.error}</Notice>
+  if (data.error || td.error || md.error) return <Notice kind="error">{data.error || td.error || md.error}</Notice>
+  const passMark = Number(student.pass_percentage ?? PASS_MARK)
+  const reasons = revisionReasons(td.tests, md.recurrence, passMark)
 
-  const stats = chapterStats(data.subjects, data.chapters, data.progress)
+  const stats = chapterStats(data.subjects, data.chapters, data.progress, data.completion)
   const today = todayISO()
 
   function show(chapterId: string, targetDate: string | null): boolean {
     const p = data.progress[chapterId]
     const stage = p?.stage ?? 'not_started'
+    const pct = data.completion[chapterId]?.percent ?? 0
     switch (filter) {
       case 'approval': return p?.approval_status === 'pending'
-      case 'overdue': return Boolean(targetDate && targetDate < today && stage !== 'mastered')
-      case 'notstarted': return stage === 'not_started'
+      case 'overdue': return Boolean(targetDate && targetDate < today && pct < 100)
+      case 'notstarted': return pct <= 0
+      case 'completed': return pct >= 100
       case 'mastered': return stage === 'mastered'
+      case 'revision': return Boolean(reasons[chapterId])
       default: return true
     }
   }
@@ -60,8 +73,8 @@ export default function ChaptersPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Chapters</h1>
-          <p className="text-sm text-navy-500">{student.full_name} · {stats.mastered} of {stats.total} mastered · overall progress {stats.completionPercent}%</p>
+          <h1 className="text-xl font-semibold">Chapter Tracker</h1>
+          <p className="text-sm text-navy-500">{student.full_name} · {stats.completed} of {stats.total} completed · overall progress {stats.completionPercent}%</p>
         </div>
         <label className="text-sm">
           <span className="sr-only">Filter chapters</span>
@@ -73,9 +86,10 @@ export default function ChaptersPage() {
       </div>
 
       <p className="rounded-lg bg-sky-100 p-3 text-xs text-navy-700">
-        A chapter is only <strong>Mastered</strong> after practice, corrections, revision and a teacher-verified test of at least 60%.
-        Stages move one step at a time; understanding comes before a high completion percentage.
+        A chapter is <strong>Completed</strong> when every topic is ticked. <strong>Mastered</strong> is separate: it needs practice, corrections, revision and a teacher-verified test of at least 60%.
       </p>
+
+      <StatusLegend />
 
       {data.subjects.map(subject => {
         const all = data.chapters.filter(c => c.subject_id === subject.id)
@@ -83,13 +97,13 @@ export default function ChaptersPage() {
         const subjectStats = stats.bySubject.find(x => x.subject.id === subject.id)
         if (filter !== 'all' && visible.length === 0) return null
         return (
-          <details key={subject.id} open={filter !== 'all' || undefined} className="rounded-xl border border-sky-200 bg-white p-3">
+          <details key={subject.id} open={filter !== 'all' || params.get('subject') === subject.id || undefined} className="rounded-xl border border-sky-200 bg-white p-3">
             <summary className="cursor-pointer list-none">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{subject.name}</span>
-                <span className="text-xs text-navy-500">{subjectStats?.mastered ?? 0}/{all.length} mastered</span>
+                <span className="text-xs text-navy-500">{subjectStats?.completed ?? 0}/{all.length} completed</span>
               </div>
-              <div className="mt-2"><ProgressBar percent={subjectStats?.percent ?? 0} label={`${subject.name} progress`} /></div>
+              <div className="mt-2"><StatusProgress percent={subjectStats?.percent ?? 0} label={`${subject.name} progress`} doneWord="Completed" /></div>
             </summary>
 
             <div className="mt-3 space-y-3">
@@ -101,7 +115,10 @@ export default function ChaptersPage() {
               <ul className="space-y-3">
                 {visible.map(c => (
                   <ChapterCard key={c.id} chapter={c} progress={data.progress[c.id]} student={student}
-                    isTeacher={isTeacher} onChanged={data.reload} />
+                    isTeacher={isTeacher} revision={reasons[c.id] ?? null} onChanged={data.reload}
+                    completion={data.completion[c.id]} topics={data.topics[c.id] ?? []} doneIds={data.doneTopics}
+                    tests={td.tests.filter(t => t.chapter_id === c.id)} mistakeCount={md.mistakes.filter(m => m.chapter_id === c.id).length}
+                    passMark={passMark} />
                 ))}
               </ul>
               {isTeacher && filter === 'all' && (adding === subject.id ? (

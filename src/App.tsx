@@ -6,6 +6,7 @@ import AppShell from './components/layout/AppShell'
 import LoginPage from './pages/LoginPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import JoinPage from './pages/JoinPage'
+import ProfilePage from './pages/ProfilePage'
 import HomePage from './pages/HomePage'
 import StudentsPage from './pages/StudentsPage'
 import ChaptersPage from './pages/ChaptersPage'
@@ -15,6 +16,7 @@ import FeedbackPage from './pages/FeedbackPage'
 import DoubtsPage from './pages/DoubtsPage'
 import JournalPage from './pages/JournalPage'
 import MorePage from './pages/MorePage'
+import SubjectsPage from './pages/SubjectsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import HistoryPage from './pages/HistoryPage'
 import AnalyticsPage from './pages/AnalyticsPage'
@@ -50,7 +52,9 @@ export default function App() {
               <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="/doubts" element={<DoubtsPage />} />
               <Route path="/journal" element={<JournalPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="/more" element={<MorePage />} />
+              <Route path="/subjects" element={<SubjectsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />

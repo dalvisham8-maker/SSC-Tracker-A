@@ -2,20 +2,31 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useSubmit } from '../../hooks/useSubmit'
 import { formatDate, todayISO } from '../../lib/date'
-import { STAGES, STAGE_LABEL, nextStage, stageIndex, stagePercent, type Stage } from '../../lib/stages'
-import { Badge, StageTracker } from '../../components/ui/bits'
+import { STAGES, STAGE_LABEL, nextStage, stageIndex, type Stage } from '../../lib/stages'
+import { Link } from 'react-router-dom'
+import { Badge, StageTracker, StatusProgress } from '../../components/ui/bits'
+import { TONE_TEXT, testStatus } from '../../lib/status'
+import type { Completion } from '../../lib/completion'
 import { Button, Notice } from '../../components/ui/ui'
-import type { Chapter, ChapterProgress } from '../../types/app'
+import type { Chapter, ChapterProgress, TestRow, Topic } from '../../types/app'
 import type { StudentSummary } from '../../context/StudentContext'
 import ChapterForm from './ChapterForm'
+import TopicList from './TopicList'
 
 const PRIORITY = { 1: 'Low priority', 2: 'Medium priority', 3: 'High priority' } as const
 
-export default function ChapterCard({ chapter, progress, student, isTeacher, onChanged }: {
+export default function ChapterCard({ chapter, progress, student, isTeacher, revision, completion, topics, doneIds, tests, mistakeCount, passMark, onChanged }: {
   chapter: Chapter
   progress: ChapterProgress | undefined
   student: StudentSummary
   isTeacher: boolean
+  revision?: string | null // why this chapter needs revision, if it does
+  completion: Completion
+  topics: Topic[]
+  doneIds: Set<string>
+  tests: TestRow[]      // this chapter's tests
+  mistakeCount: number  // mistakes logged for this chapter
+  passMark: number
   onChanged: () => Promise<void>
 }) {
   const [editing, setEditing] = useState(false)
@@ -25,7 +36,8 @@ export default function ChapterCard({ chapter, progress, student, isTeacher, onC
   const next = nextStage(stage)
   const pending = progress?.approval_status === 'pending'
   const needsApproval = !isTeacher && student.approval_required
-  const overdue = Boolean(chapter.target_date && chapter.target_date < todayISO() && stage !== 'mastered')
+  const ps = completion.status
+  const overdue = Boolean(chapter.target_date && chapter.target_date < todayISO() && completion.percent < 100)
 
   // The student's or teacher's stage change (the database checks every rule again).
   const change = useSubmit(async (target: Stage) => {
@@ -70,24 +82,67 @@ export default function ChapterCard({ chapter, progress, student, isTeacher, onC
     <li className="space-y-2 rounded-xl border border-sky-200 bg-white p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-medium">{chapter.chapter_no}. {chapter.name}</div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-navy-500">Chapter {String(chapter.chapter_no).padStart(2, '0')}</div>
+          <div className="font-medium">{chapter.name}</div>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <Badge tone={chapter.priority === 3 ? 'crit' : chapter.priority === 2 ? 'warn' : 'muted'}>
-              {PRIORITY[chapter.priority as 1 | 2 | 3] ?? 'Medium priority'}
-            </Badge>
+            <Badge tone={ps.tone} icon={ps.icon}>{ps.label}</Badge>
+            {stage === 'mastered' && <Badge tone="green" icon="★">Mastered (teacher-verified)</Badge>}
+            <span className="text-xs text-navy-500">{PRIORITY[chapter.priority as 1 | 2 | 3] ?? 'Medium priority'}</span>
             {chapter.target_date && (
-              <Badge tone={overdue ? 'crit' : 'info'}>
+              <Badge tone={overdue ? 'red' : 'grey'} icon={overdue ? '⚠' : ''}>
                 {overdue ? 'Overdue: ' : 'Deadline: '}{formatDate(chapter.target_date)}
               </Badge>
             )}
-            {pending && <Badge tone="warn">Waiting for approval</Badge>}
+            {pending && <Badge tone="purple">Waiting for approval</Badge>}
+            {revision && <Badge tone="orange" icon="⟳">Needs revision</Badge>}
           </div>
         </div>
-        <div className="text-right text-xs text-navy-500">{stagePercent(stage)}%</div>
       </div>
 
-      <StageTracker stage={stage} />
-      <div className="text-sm font-medium">{STAGE_LABEL[stage]}</div>
+      <StatusProgress percent={completion.percent} label={`Chapter ${chapter.chapter_no} progress`} doneWord="Completed" />
+      <div className="text-sm">
+        {completion.hasTopics
+          ? <>Topics: <strong>{completion.done} of {completion.total}</strong> done · {completion.remaining} remaining</>
+          : <span className="text-navy-500">No topics added yet — progress shows the stage below.</span>}
+      </div>
+      {revision && <p className="rounded-lg bg-orange-50 p-2 text-xs text-orange-900">Needs revision: {revision}</p>}
+
+      <details className="rounded-lg border border-sky-100 p-2">
+        <summary className="min-h-[44px] cursor-pointer text-sm font-medium leading-[44px]">Topics ({completion.done}/{completion.total})</summary>
+        <TopicList chapterId={chapter.id} studentId={student.id} topics={topics} doneIds={doneIds} isTeacher={isTeacher} onChanged={onChanged} />
+      </details>
+
+      <div className="rounded-lg bg-slate-50 p-2 text-sm">
+        <div className="mb-1 font-medium">Test for this chapter</div>
+        {tests.length === 0 && <p className="text-navy-500">No test recorded for this chapter yet. <Link className="underline" to="/tests">Open Tests &amp; Results</Link></p>}
+        <ul className="space-y-2">
+          {tests.map(t => {
+            const st = testStatus(t, todayISO(), passMark)
+            return (
+              <li key={t.id} className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge>
+                  <span>{t.title || `Test ${t.test_number}`} · {formatDate(t.test_date)}</span>
+                </div>
+                {t.percentage !== null && (
+                  <div className={TONE_TEXT[st.tone]}>
+                    {t.marks_obtained}/{t.total_marks} marks · {Math.round(Number(t.percentage))}% · {Number(t.percentage) >= passMark ? 'Pass' : 'Fail'} (pass mark {passMark}%)
+                  </div>
+                )}
+                {t.teacher_comments && <div className="text-navy-700">Teacher: {t.teacher_comments}</div>}
+                {t.main_weaknesses && <div className="text-navy-700">Needs improvement: {t.main_weaknesses}</div>}
+              </li>
+            )
+          })}
+        </ul>
+        <div className="mt-1 text-xs text-navy-500">Mistakes logged: {mistakeCount}{mistakeCount > 0 && <> · <Link className="underline" to="/mistakes">view</Link></>}</div>
+      </div>
+
+      <details className="rounded-lg border border-sky-100 p-2">
+        <summary className="min-h-[44px] cursor-pointer text-sm font-medium leading-[44px]">Learning stage: {STAGE_LABEL[stage]}</summary>
+        <StageTracker stage={stage} />
+        <p className="mt-1 text-xs text-navy-500">Stages are separate from topic completion. Mastered needs a teacher-verified test of at least 60%.</p>
+      </details>
 
       {!progress && <p className="text-sm text-navy-500">Progress record is being set up. Refresh in a moment.</p>}
 
@@ -96,7 +151,7 @@ export default function ChapterCard({ chapter, progress, student, isTeacher, onC
       )}
 
       {pending && progress?.requested_stage && (
-        <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm">
+        <div className="space-y-2 rounded-lg border border-purple-300 bg-purple-50 p-3 text-sm">
           <div>Requested stage: <strong>{STAGE_LABEL[progress.requested_stage]}</strong></div>
           {isTeacher ? (
             <>

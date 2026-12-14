@@ -18,7 +18,7 @@ function Shell() {
   }, [studentId, refresh])
 
   const link = ({ isActive }: { isActive: boolean }) =>
-    `flex-1 py-3 text-center text-xs sm:text-sm font-medium ${isActive ? 'text-navy-900 border-t-2 border-navy-900' : 'text-navy-500'}`
+    `flex-1 py-2 text-center text-xs sm:text-sm font-medium ${isActive ? 'text-navy-900 border-t-2 border-navy-900' : 'text-navy-500'}`
 
   return (
     <div className="min-h-screen pb-20">
@@ -47,11 +47,11 @@ function Shell() {
       </header>
       <main className="mx-auto max-w-3xl p-4"><Outlet /></main>
       <nav className="fixed inset-x-0 bottom-0 flex border-t border-sky-200 bg-white" aria-label="Main">
-        <NavLink to="/" end className={link}>Home</NavLink>
-        <NavLink to="/planner" className={link}>Planner</NavLink>
-        <NavLink to="/chapters" className={link}>Chapters</NavLink>
-        <NavLink to="/tests" className={link}>Tests</NavLink>
-        <NavLink to="/more" className={link}>More</NavLink>
+        <NavLink to="/" end className={link}><span aria-hidden className="block text-lg leading-none">🏠</span>Home</NavLink>
+        <NavLink to="/subjects" className={link}><span aria-hidden className="block text-lg leading-none">📚</span>Subjects</NavLink>
+        <NavLink to="/chapters" className={link}><span aria-hidden className="block text-lg leading-none">📖</span>Chapters</NavLink>
+        <NavLink to="/tests" className={link}><span aria-hidden className="block text-lg leading-none">📝</span>Tests</NavLink>
+        <NavLink to="/more" className={link}><span aria-hidden className="block text-lg leading-none">☰</span>Menu</NavLink>
       </nav>
     </div>
   )
